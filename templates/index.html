@@ -1,0 +1,36 @@
+{% extends 'base.html' %}
+{% from 'parts.html' import deck, research, icon %}
+{% block body %}
+<form id="editor" method="post" action="{{ url_for('run') }}">
+<input type="hidden" name="token" value="{{ session.token }}">
+<div class="heading">
+<div><h1>Genetic Rhythm Variation Generator</h1>
+<p>Click cells to add or remove hits. Each group of four steps is one beat.</p></div>
+<div class="actions"><button type="button" id="clear">{{ icon('clear') }}Clear</button>
+<button type="button" id="random" data-url="{{ url_for('randomize') }}">{{ icon('random') }}Random Rhythm</button></div>
+</div>
+{{ deck(rows, settings) }}
+<section class="panel settings">
+<h2>{{ icon('settings') }}Algorithm settings</h2>
+<div class="fields">
+<div><span id="metric">Distance measure</span><div class="segments" role="group" aria-labelledby="metric">
+{% for key,label in measures.items() %}<label><input type="radio" name="measure" value="{{ key }}" {% if key==settings.measure %}checked{% endif %}><span>{{ label }}</span></label>{% endfor %}</div></div>
+{% for key,label,low,high,step,hint in [
+('population','Population size',2,50,1,'Candidates per generation'),
+('generations','Max generations',1,40,1,'Maximum rounds of evolution'),
+('mutation','Mutation rate',0,1,'any','Chance of replacing a step per child'),
+('threshold','Target fitness',0,1,'any','Stop when a track reaches this score'),
+('seed','Random seed',0,2147483647,1,'Reuse a seed to repeat a run with the same input')] %}
+<label title="{{ hint }}">{{ label }}<input type="number" name="{{ key }}" min="{{ low }}" max="{{ high }}" step="{{ step }}" value="{{ settings[key] if settings[key] is not none else '' }}" {% if key=='seed' %}placeholder="Optional"{% else %}required{% endif %}></label>
+{% endfor %}
+</div>
+<div class="submitbar"><div><p id="hint" aria-live="polite"></p><p>The search can stop below the target or return an exact match.</p></div>
+<button type="submit" class="primary generate">{{ icon('magic') }}Generate Variation</button></div>
+</section>
+<p id="notice" role="alert"></p>
+</form>
+<section class="info"><h2>{{ icon('book') }}How it works</h2>
+<p>Each drum evolves separately. The algorithm scores random patterns against your input, combines the best 20% and occasionally replaces a step. It stops when it reaches the target fitness or runs out of generations, keeping the best pattern found. Silent tracks stay silent.</p>
+<p>Hamming scores the fraction of matching steps. Directed-Swap measures how far hits move and scores 1 / (1 + distance). A single step of displacement gives 0.5, so the same threshold can behave very differently.</p>
+{{ research() }}</section>
+{% endblock %}

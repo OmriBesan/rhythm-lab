@@ -1,0 +1,13 @@
+{% extends 'base.html' %}
+{% from 'parts.html' import icon, research %}
+{% block title %}About{% endblock %}
+{% block body %}
+<div class="heading"><div><h1>About RhythmLab</h1><p>Genetic Rhythm Variation Generator</p></div></div>
+<section class="panel report prose"><h2>{{ icon('wave') }}From a beat to a variation</h2>
+<p>RhythmLab lets you hear how two different definitions of similarity shape a drum pattern. Move a kick by one step and Hamming counts two changes. Move it by seven steps and Hamming still counts two. Directed-Swap can tell the difference.</p>
+<p>Each row represents one instrument. Hits never move between drums. Each quarter note has four steps, and both patterns play at the same tempo. Export them as MIDI to keep working in a music editor.</p>
+<h2>Omri Besan</h2><p>Computer Science student at Ariel University and a drummer interested in algorithms and music technology.</p>
+<a href="https://github.com/OmriBesan">{{ icon('github') }}OmriBesan on GitHub</a>
+<h2>Research</h2>{{ research() }}
+<p>The Python example uses selection and onset matching based on <a href="https://github.com/carthach/SimpleGA">SimpleGA</a>. MIDI files are created with <a href="https://github.com/craffel/pretty-midi">pretty_midi</a>.</p>
+</section>{% endblock %}

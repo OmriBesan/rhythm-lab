@@ -1,0 +1,47 @@
+{% macro icon(id) -%}<svg class="icon {{ id if id in ['play','stop','wave'] else '' }}" aria-hidden="true"><use href="#icon-{{ id }}"/></svg>{%- endmacro %}
+
+{% macro deck(rows, settings, kind='editor', original=none) %}
+<section class="panel deck {{ kind }}" data-kind="{{ kind }}" data-bpm="{{ settings.bpm }}" aria-label="{{ kind }} sequencer">
+<div class="toolbar">
+{% if kind != 'editor' %}<h2>{{ kind|title }}</h2>{% endif %}
+<div class="transport">
+<button type="button" class="play-btn primary">{{ icon('play') }}Play</button>
+<button type="button" class="stop-btn">{{ icon('stop') }}Stop</button>
+<button type="button" class="loop-btn" aria-label="Loop playback" title="Loop playback" aria-pressed="true">{{ icon('loop') }}</button>
+</div>
+{% if kind == 'editor' %}
+<div class="tempo"><label for="bpm">BPM</label><div class="stepper">
+<button type="button" data-delta="-1" aria-label="Decrease tempo">{{ icon('minus') }}</button>
+<input id="bpm" name="bpm" type="number" min="40" max="240" required value="{{ settings.bpm }}">
+<button type="button" data-delta="1" aria-label="Increase tempo">{{ icon('plus') }}</button>
+</div></div>
+<div class="length"><span>Steps</span><div class="segments">
+{% for n in lengths %}<label><input type="radio" name="length" value="{{ n }}" {% if settings.length==n %}checked{% endif %}><span>{{ n }}</span></label>{% endfor %}
+</div></div>
+{% else %}
+<a class="button" href="{{ url_for('midi', kind=kind) }}">{{ icon('download') }}MIDI</a>
+{% endif %}
+</div>
+<div class="scroll"><div class="grid" style="--steps:{{ settings.length }}">
+<div class="line ruler"><div class="label">STEP</div><div class="cells"></div></div>
+{% for name,pitch in instruments %}
+<div class="line track t{{ loop.index0 }}" data-name="{{ name }}" data-pitch="{{ pitch }}" {% if original %}data-original="{{ original[loop.index0] }}"{% endif %}>
+<div class="label">{{ icon('drum' ~ loop.index0) }}<span>{{ name }}</span></div>
+<input type="hidden" name="row" value="{{ rows[loop.index0] }}"><div class="cells"></div></div>
+{% endfor %}
+</div></div>
+<p class="scroll-note" hidden>Scroll sideways to see more steps.</p>
+</section>
+{% endmacro %}
+
+{% macro research() %}
+<a class="paper" href="https://repositori.upf.edu/server/api/core/bitstreams/f98cdd26-cd76-432d-b230-f1998bf1ca7f/content" target="_blank" rel="noopener">Target-Based Rhythmic Pattern Generation and Variation with Genetic Algorithms {{ icon('arrow') }}</a>
+<p>Cárthach Ó Nuanáin, Perfecto Herrera, Sergi Jordà (2015)</p>
+{% endmacro %}
+
+{% macro parameters(s, seed) %}
+<dl class="params">
+{% for label,value in [('Measure',measures[s.measure]),('BPM',s.bpm),('Steps',s.length),('Population',s.population),('Max generations',s.generations),('Mutation rate',s.mutation),('Target fitness',s.threshold),('Run seed',seed)] %}
+<div><dt>{{ label }}</dt><dd>{{ value }}</dd></div>{% endfor %}
+</dl>
+{% endmacro %}

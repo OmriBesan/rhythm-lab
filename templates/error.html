@@ -1,0 +1,2 @@
+{% extends 'base.html' %}{% block title %}Request error{% endblock %}
+{% block body %}<div class="heading"><div><h1>Unable to continue</h1><p>{{ message }}</p></div><a class="button" href="{{ url_for('home') }}">Back to generator</a></div>{% endblock %}

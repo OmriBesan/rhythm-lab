@@ -1,0 +1,35 @@
+{% extends 'base.html' %}
+{% from 'parts.html' import parameters, icon %}
+{% block title %}Execution logs{% endblock %}
+{% block body %}
+<div class="heading"><div><h1>Execution logs</h1><p>Latest run in this session · {{ '%.2f'|format(tracks|sum(attribute='ms')) }} ms across four tracks</p></div>
+<a class="button" href="{{ url_for('results') }}">{{ icon('back') }}Back to results</a></div>
+<section class="panel report"><h2>Input parameters</h2>{{ parameters(settings,seed) }}
+<p>Each track uses the run seed × 4 plus its track index (0–3). Generation 0 is the initial population.</p></section>
+<section class="panel report"><h2>Track processing</h2>
+{% for t in tracks %}
+<div class="entry t{{ loop.index0 }}"><h3>{{ icon('drum' ~ loop.index0) }}{{ instruments[loop.index0][0] }}</h3>
+<div><strong>{{ t.stop }}</strong>{% if t.hits %} · Generation {{ t.generations }}
+<p>Seed {{ t.seed }} · Initial best {{ '%.4f'|format(t.initial) }} → Final best {{ '%.4f'|format(t.fitness) }}</p>
+{% else %}<p>No hits in the input. Skipped genetic generation.</p>{% endif %}
+<p>Hits in → out: {{ t.hits }} → {{ t.out }} · Changed steps: {{ t.hamming }}</p></div>
+<code>{{ '%.3f'|format(t.ms) }} ms</code>
+<details class="history">
+<summary>View generation history<span class="sr-only"> for {{ instruments[loop.index0][0] }}</span></summary>
+{% if t.history %}
+<p>Generation best can fall when the population changes. Best so far retains the highest score seen, including generation 0. The mean covers all {{ settings.population }} candidates in that generation.</p>
+<div class="tablewrap" tabindex="0" role="region" aria-label="{{ instruments[loop.index0][0] }} generation scores">
+<table>
+<thead><tr><th>Generation</th><th>Generation best</th><th>Best so far</th><th>Population mean</th><th>Target</th><th>Termination</th></tr></thead>
+<tbody>{% for g in t.history %}
+<tr><th scope="row">{{ g.generation }}</th>
+{% for score in (g.best, g.running, g.average, settings.threshold) %}
+<td title="{{ score }}">{{ '%.4f'|format(score) }}</td>
+{% endfor %}
+<td>{{ t.stop if loop.last else '—' }}</td></tr>
+{% endfor %}</tbody>
+</table></div>
+{% else %}<p>Silent track. No population was created, so there are no generations to display.</p>{% endif %}
+</details></div>{% endfor %}
+<p class="verified">{{ icon('check') }}Verified all outputs are binary, contain {{ settings.length }} steps and leave the input unchanged.</p>
+</section>{% endblock %}

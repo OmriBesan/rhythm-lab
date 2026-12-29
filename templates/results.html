@@ -1,0 +1,30 @@
+{% extends 'base.html' %}
+{% from 'parts.html' import deck, parameters, icon %}
+{% block title %}Results{% endblock %}
+{% block body %}
+{% set source = tracks|map(attribute='original')|list %}
+{% set output = tracks|map(attribute='generated')|list %}
+<div class="heading"><div><h1>Variation results</h1><p>{{ measures[settings.measure] }} · {{ settings.bpm }} BPM · {{ settings.length }} steps · {{ '%.2f'|format(totals.ms) }} ms generation time</p></div>
+<div class="actions"><a class="button" href="{{ url_for('home', edit=1) }}">{{ icon('back') }}Edit Original</a>
+<form method="post" action="{{ url_for('again') }}"><input type="hidden" name="token" value="{{ session.token }}"><button class="primary" title="Use a fresh seed with the same original">{{ icon('random') }}Generate Again</button></form></div></div>
+<p class="match">{% if source == output %}Exact match. {% else %}{{ totals.hamming }} steps changed. {% endif %}
+{% if active %}{{ reached }} of {{ active }} active tracks reached the target.
+{% if reached < active %}Tracks below target show the best candidate found within the generation limit.{% endif %}
+{% else %}All tracks were silent, so no search ran.{% endif %}</p>
+{{ deck(source, settings, 'original') }}
+<div class="legend"><span>Changes</span><b>+ {{ totals.added }} added</b><b>− {{ totals.hamming - totals.added }} removed</b><span>Generate Again uses a fresh seed.</span></div>
+{{ deck(output, settings, 'generated', source) }}
+<section class="panel report"><div class="row"><h2>Pattern analysis</h2><a href="{{ url_for('logs') }}">{{ icon('logs') }}View Execution Logs</a></div>
+<div class="tablewrap"><table>
+<thead><tr><th>Instrument</th><th>Hits in → out</th><th>Hamming</th><th>Directed-Swap</th><th>Fitness</th><th>Generations</th><th>Why it stopped</th></tr></thead>
+<tbody>{% for t in tracks %}
+<tr><th>{{ instruments[loop.index0][0] }}</th><td>{{ t.hits }} → {{ t.out }}</td>
+<td>{{ t.hamming }}</td><td>{{ t.swap }}</td><td>{{ '%.4f'|format(t.fitness) }}</td>
+<td>{{ t.generations if t.hits else '—' }}</td><td>{{ t.stop }}{% if t.hits and t.fitness < settings.threshold %} · Below target{% endif %}</td></tr>
+{% endfor %}</tbody>
+<tfoot><tr><th>All tracks</th><td>{{ totals.hits }} → {{ totals.out }}</td><td>{{ totals.hamming }}</td><td>{{ totals.swap }}</td><td>{{ '%.4f'|format(totals.fitness/4) }}</td><td colspan="2">Per-track stopping rules</td></tr></tfoot>
+</table></div>
+<p>Hits, distances and processing time are totals. Fitness is the mean of four scores. Silent tracks skip the search and score 1. Generation 0 is the initial population.</p>
+<p class="verified">{{ icon('check') }}Verified four binary rows of {{ settings.length }} steps each. The original input is unchanged.</p>
+{{ parameters(settings,seed) }}
+</section>{% endblock %}

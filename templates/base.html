@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{% block title %}Generator{% endblock %} · RhythmLab</title>
+<link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='favicon.svg') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/lab.css') }}">
+<script type="module" src="{{ url_for('static', filename='js/lab.js', v=2) }}"></script>
+</head>
+<body>
+{% include 'icons.html' %}
+{% from 'parts.html' import icon %}
+<header><div class="wrap bar">
+<a class="brand" href="{{ url_for('home') }}">{{ icon('wave') }}<span>Rhythm<span>Lab</span></span></a>
+<nav><a href="{{ url_for('home') }}" {% if request.endpoint != 'about' %}aria-current="page"{% endif %}>Generator</a>
+<a href="{{ url_for('about') }}" {% if request.endpoint == 'about' %}aria-current="page"{% endif %}>About</a>
+<a class="github" href="https://github.com/OmriBesan" aria-label="Omri Besan on GitHub">{{ icon('github') }}<span>GitHub</span></a></nav>
+</div></header>
+<main class="wrap">{% block body %}{% endblock %}</main>
+<footer class="wrap"><span>RhythmLab · Omri Besan</span><span>Ariel University</span></footer>
+</body>
+</html>
