@@ -29,9 +29,9 @@ def submit(client, **changes):
     return client.post('/generate', data=data)
 
 
-def latest(client):
+def read_run(client, url):
     with client.session_transaction() as session:
-        return runs.read(app.config['RUN_DB'], session['run_key'])
+        return runs.read(app.config['RUN_DB'], session['run_key'], url.rsplit('/', 1)[1])
 
 
 def test_pages(client):
@@ -59,7 +59,7 @@ def test_pages(client):
 ])
 def test_reject_invalid(client, changes):
     assert submit(client, **changes).status_code == 400
-    assert client.get('/results').status_code == 404
+    assert not app.config['RUN_DB'].exists()
 
 
 @pytest.mark.parametrize('length', LENGTHS)
@@ -69,8 +69,9 @@ def test_random_generation(client, length, measure):
     assert len(rows) == 4 and rows[0][0] == rows[1][4] == '1'
     assert all(len(r) == length and set(r) <= {'0', '1'} for r in rows)
     response = submit(client, row=rows, length=length, measure=measure)
-    assert response.status_code == 303 and response.location == '/results'
-    run = latest(client)
+    assert response.status_code == 303 and response.location.startswith('/results/')
+    url = response.location
+    run = read_run(client, url)
     assert len({t['seed'] for t in run['tracks']}) == 4
     for row, t in zip(rows, run['tracks'], strict=True):
         assert t['original'] == row
@@ -84,8 +85,8 @@ def test_random_generation(client, length, measure):
             assert 0 <= t['generations'] <= DEFAULTS['generations']
             assert (t['fitness'] >= .9) == (t['stop'] == 'Threshold reached')
             assert t['fitness'] >= t['initial']
-    assert b'Pattern analysis' in client.get('/results').data
-    assert b'Track processing' in client.get('/logs').data
+    assert b'Pattern analysis' in client.get(url).data
+    assert b'Track processing' in client.get(url + '/logs').data
 
 
 @pytest.mark.parametrize('measure', MEASURES)
@@ -93,42 +94,48 @@ def test_seed_and_edit(client, measure):
     rows = random_pattern(16, 30)
     outputs = []
     for _ in range(2):
-        submit(client, measure=measure, seed=123, row=rows)
-        outputs.append([t['generated'] for t in latest(client)['tracks']])
+        url = submit(client, measure=measure, seed=123, row=rows).location
+        outputs.append([t['generated'] for t in read_run(client, url)['tracks']])
     assert outputs[0] == outputs[1]
-    html = client.get('/?edit=1').get_data(as_text=True)
+    html = client.get('/?edit=' + url.split('/')[-1]).get_data(as_text=True)
     assert all(row in html for row in rows)
     with client.session_transaction() as session:
         token = session['token']
-    assert client.post('/again', data={'token': token}).status_code == 303
-    assert [t['original'] for t in latest(client)['tracks']] == rows
+    response = client.post(url + '/again', data={'token': token})
+    assert response.status_code == 303
+    url = response.location
+    assert [t['original'] for t in read_run(client, url)['tracks']] == rows
 
 
 def test_log_isolation(client):
-    submit(client, seed=123456)
+    url = submit(client, seed=123456).location
     other = app.test_client()
-    for url in ['/logs', '/results', '/midi/original', '/midi/generated']:
-        assert other.get(url).status_code == 404
     other.get('/')
-    submit(other, seed=654321)
-    assert b'123456' in client.get('/logs').data
-    assert b'123456' not in other.get('/logs').data
-    assert b'654321' not in client.get('/logs').data
-    assert client.post('/again', data={'token': 'invalid'}).status_code == 400
+    second = submit(other, seed=654321).location
+    for path in [url, url + '/logs', url + '/midi/original', url + '/midi/generated',
+                 '/?edit=' + url.split('/')[-1]]:
+        assert other.get(path).status_code == 404
+    with other.session_transaction() as session:
+        token = session['token']
+    assert other.post(url + '/again', data={'token': token}).status_code == 404
+    assert b'123456' in client.get(url + '/logs').data
+    assert b'123456' not in other.get(second + '/logs').data
+    assert b'654321' not in client.get(url + '/logs').data
+    assert client.post(url + '/again', data={'token': 'invalid'}).status_code == 400
     assert client.get('/random?length=100000').status_code == 400
 
 
 @pytest.mark.parametrize('kind', ['original', 'generated'])
 def test_download_tracks(client, kind):
     rows = ['10001000', '00100000', '10101010', '01000000']
-    submit(client, row=rows, length=8, bpm=120)
-    response = client.get('/midi/' + kind)
+    url = submit(client, row=rows, length=8, bpm=120).location
+    response = client.get(url + '/midi/' + kind)
     assert response.mimetype == 'audio/midi'
     midi = pretty_midi.PrettyMIDI(BytesIO(response.data))
     assert midi.get_tempo_changes()[1][0] == pytest.approx(120)
     assert midi.get_end_time() == pytest.approx(1)
     expected = {}
-    for (name, pitch), track in zip(TRACKS, latest(client)['tracks']):
+    for (name, pitch), track in zip(TRACKS, read_run(client, url)['tracks']):
         if '1' in track[kind]:
             expected[name] = [(pitch, i / 8, (i + 1) / 8)
                               for i, bit in enumerate(track[kind]) if bit == '1']
@@ -139,10 +146,10 @@ def test_download_tracks(client, kind):
 
 
 def test_silence_and_trailing_rests(client):
-    submit(client, row=['0' * 16] * 4, bpm=120)
-    assert b'Exact match' in client.get('/results').data
-    assert b'Silent track preserved' in client.get('/logs').data
-    midi = pretty_midi.PrettyMIDI(BytesIO(client.get('/midi/generated').data))
+    url = submit(client, row=['0' * 16] * 4, bpm=120).location
+    assert b'Exact match' in client.get(url).data
+    assert b'Silent track preserved' in client.get(url + '/logs').data
+    midi = pretty_midi.PrettyMIDI(BytesIO(client.get(url + '/midi/generated').data))
     assert not any(i.notes for i in midi.instruments)
     assert midi.get_end_time() == pytest.approx(2)
 
@@ -168,9 +175,10 @@ def test_history_from_single_call(client, monkeypatch, measure):
         return value
 
     monkeypatch.setattr(ga, name, record)
-    submit(client, row=[DEFAULT[0]] + ['0' * 16] * 3, population=4, generations=6,
-           threshold=1, mutation=1, measure=measure)
-    run = latest(client)
+    response = submit(client, row=[DEFAULT[0]] + ['0' * 16] * 3, population=4, generations=6,
+                      threshold=1, mutation=1, measure=measure)
+    url = response.location
+    run = read_run(client, url)
     track = run['tracks'][0]
     assert len(track['history']) == track['generations'] + 1
     for i, event in enumerate(track['history']):
@@ -181,7 +189,7 @@ def test_history_from_single_call(client, monkeypatch, measure):
     assert all(not t['history'] for t in run['tracks'][1:])
     count = len(scores)
     assert count == 4 * len(track['history']) + 4  # One final validation per track
-    html = client.get('/logs').get_data(as_text=True)
+    html = client.get(url + '/logs').get_data(as_text=True)
     assert html.count('View generation history') == 4
     for field in ('best', 'running', 'average'):
         value = track['history'][0][field]
@@ -193,13 +201,33 @@ def test_cookie_and_expiry(client, monkeypatch):
     response = submit(client, row=random_pattern(64, 82), seed=2147483647,
                       length=64, population=2, generations=40,
                       threshold=1, measure='directed_swap')
-    assert len(response.headers['Set-Cookie']) < 512
-    assert sum(len(t['history']) for t in latest(client)['tracks']) == 164
+    url = response.location
+    assert len(client.get_cookie(app.config['SESSION_COOKIE_NAME']).value) < 512
+    assert sum(len(t['history']) for t in read_run(client, url)['tracks']) == 164
     with client.session_transaction() as session:
         assert set(session) == {'token', 'run_key'}
     monkeypatch.setattr(runs, 'LIFETIME', -1)
-    submit(client, threshold=0)
-    assert client.get('/logs').status_code == 404
+    expired = submit(client, threshold=0).location
+    for path in [expired, expired + '/logs', '/results/unknown']:
+        response = client.get(path)
+        assert response.status_code == 404
+        assert b'expire after one hour' in response.data
+    assert client.get(url).status_code == 200
+
+
+def test_retention(client, monkeypatch):
+    monkeypatch.setattr(runs, 'PER_SESSION', 2)
+    monkeypatch.setattr(runs, 'MAX_RUNS', 3)
+    other = app.test_client()
+    other.get('/')
+    first = submit(other, threshold=0).location
+    urls = [submit(client, threshold=0).location for _ in range(3)]
+    assert client.get(urls[0]).status_code == 404
+    assert other.get(first).status_code == 200
+    newest = submit(other, threshold=0).location
+    assert other.get(first).status_code == 404
+    assert other.get(newest).status_code == 200
+    assert all(client.get(path).status_code == 200 for path in urls[1:])
 
 
 def test_concurrent_runs(client, monkeypatch):
@@ -215,8 +243,9 @@ def test_concurrent_runs(client, monkeypatch):
     def run(seed):
         browser = app.test_client()
         browser.get('/')
-        submit(browser, seed=seed, generations=3, population=seed, threshold=0 if seed == 5 else 1)
-        return latest(browser)
+        response = submit(browser, seed=seed, generations=3, population=seed,
+                          threshold=0 if seed == 5 else 1)
+        return read_run(browser, response.location)
 
     with ThreadPoolExecutor(max_workers=2) as pool:
         first, second = pool.map(run, [5, 9])
@@ -238,8 +267,8 @@ def test_source_line_endings(monkeypatch, tmp_path):
 
 @pytest.mark.parametrize('bpm', [40, 110, 240])
 def test_midi_grid_with_simultaneous_hits(client, bpm):
-    submit(client, bpm=bpm, row=['11001000'] * 4, length=8, threshold=0)
-    midi = pretty_midi.PrettyMIDI(BytesIO(client.get('/midi/original').data))
+    url = submit(client, bpm=bpm, row=['11001000'] * 4, length=8, threshold=0).location
+    midi = pretty_midi.PrettyMIDI(BytesIO(client.get(url + '/midi/original').data))
     step = 15 / bpm
     assert midi.get_end_time() == pytest.approx(8 * step, abs=2e-6)
     assert len(midi.instruments) == 4

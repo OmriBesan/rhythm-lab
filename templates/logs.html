@@ -2,8 +2,8 @@
 {% from 'parts.html' import parameters, icon %}
 {% block title %}Execution logs{% endblock %}
 {% block body %}
-<div class="heading"><div><h1>Execution logs</h1><p>Latest run in this session · {{ '%.2f'|format(tracks|sum(attribute='ms')) }} ms across four tracks</p></div>
-<a class="button" href="{{ url_for('results') }}">{{ icon('back') }}Back to results</a></div>
+<div class="heading"><div><h1>Execution logs</h1><p>Selected run · {{ '%.2f'|format(tracks|sum(attribute='ms')) }} ms across four tracks</p></div>
+<a class="button" href="{{ url_for('results', run_id=run_id) }}">{{ icon('back') }}Back to results</a></div>
 <section class="panel report"><h2>Input parameters</h2>{{ parameters(settings,seed) }}
 <p>Each track uses the run seed × 4 plus its track index (0–3). Generation 0 is the initial population.</p></section>
 <section class="panel report"><h2>Track processing</h2>

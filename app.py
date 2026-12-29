@@ -82,7 +82,8 @@ def favicon():
 @app.get('/')
 def home():
     session.setdefault('token', secrets.token_hex(16))
-    last = latest() if 'edit' in request.args else None
+    session.setdefault('run_key', secrets.token_hex(32))
+    last = get_result(request.args['edit']) if 'edit' in request.args else None
     return render_template('index.html', settings=last['settings'] if last else DEFAULTS,
                            rows=[t['original'] for t in last['tracks']] if last else DEFAULT)
 
@@ -101,52 +102,52 @@ def run():
         rows, settings = validate(request.form)
     except ValueError as exc:
         abort(400, str(exc))
-    store_result(generate(rows, settings))
-    return redirect(url_for('results'), code=303)
+    return store_result(generate(rows, settings))
 
 
 def store_result(result):
-    key = session.setdefault('run_key', secrets.token_hex(32))
-    runs.save(app.config['RUN_DB'], key, result)
+    owner = session.setdefault('run_key', secrets.token_hex(32))
+    run_id = runs.save(app.config['RUN_DB'], owner, result)
+    return redirect(url_for('results', run_id=run_id), code=303)
 
 
-def latest():
-    result = runs.read(app.config['RUN_DB'], session.get('run_key'))
+def get_result(run_id):
+    result = runs.read(app.config['RUN_DB'], session.get('run_key'), run_id)
     if result is None:
-        abort(404, 'No recent result. Generate a variation in this browser first.')
+        abort(404, 'Result unavailable in this session. Results expire after one hour '
+              'and older runs may be removed sooner. Generate a new variation.')
     return result
 
 
-@app.post('/again')
-def again():
-    last = latest()
+@app.post('/results/<run_id>/again')
+def again(run_id):
+    last = get_result(run_id)
     settings = dict(last['settings'], seed=None)
-    store_result(generate([t['original'] for t in last['tracks']], settings))
-    return redirect(url_for('results'), code=303)
+    return store_result(generate([t['original'] for t in last['tracks']], settings))
 
 
-@app.get('/results')
-def results():
-    data = latest()
+@app.get('/results/<run_id>')
+def results(run_id):
+    data = get_result(run_id)
     rows = data['tracks']
     totals = {key: sum(t[key] for t in rows)
               for key in ('ms', 'hits', 'out', 'hamming', 'swap', 'added', 'fitness')}
     active = [t for t in rows if t['hits']]
     reached = sum(t['fitness'] >= data['settings']['threshold'] for t in active)
-    return render_template('results.html', **data, totals=totals,
+    return render_template('results.html', run_id=run_id, **data, totals=totals,
                            active=len(active), reached=reached)
 
 
-@app.get('/logs')
-def logs():
-    return render_template('logs.html', **latest())
+@app.get('/results/<run_id>/logs')
+def logs(run_id):
+    return render_template('logs.html', run_id=run_id, **get_result(run_id))
 
 
-@app.get('/midi/<kind>')
-def midi(kind):
+@app.get('/results/<run_id>/midi/<kind>')
+def midi(run_id, kind):
     if kind not in ('original', 'generated'):
         abort(404)
-    data = latest()
+    data = get_result(run_id)
     return send_file(midi_file([t[kind] for t in data['tracks']], data['settings']['bpm']),
                      mimetype='audio/midi', download_name=f'rhythmlab-{kind}.mid',
                      as_attachment=True)

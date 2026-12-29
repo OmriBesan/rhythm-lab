@@ -5,16 +5,16 @@
 {% set source = tracks|map(attribute='original')|list %}
 {% set output = tracks|map(attribute='generated')|list %}
 <div class="heading"><div><h1>Variation results</h1><p>{{ measures[settings.measure] }} · {{ settings.bpm }} BPM · {{ settings.length }} steps · {{ '%.2f'|format(totals.ms) }} ms generation time</p></div>
-<div class="actions"><a class="button" href="{{ url_for('home', edit=1) }}">{{ icon('back') }}Edit Original</a>
-<form method="post" action="{{ url_for('again') }}"><input type="hidden" name="token" value="{{ session.token }}"><button class="primary" title="Use a fresh seed with the same original">{{ icon('random') }}Generate Again</button></form></div></div>
+<div class="actions"><a class="button" href="{{ url_for('home', edit=run_id) }}">{{ icon('back') }}Edit Original</a>
+<form method="post" action="{{ url_for('again', run_id=run_id) }}"><input type="hidden" name="token" value="{{ session.token }}"><button class="primary" title="Use a fresh seed with the same original">{{ icon('random') }}Generate Again</button></form></div></div>
 <p class="match">{% if source == output %}Exact match. {% else %}{{ totals.hamming }} steps changed. {% endif %}
 {% if active %}{{ reached }} of {{ active }} active tracks reached the target.
 {% if reached < active %}Tracks below target show the best candidate found within the generation limit.{% endif %}
 {% else %}All tracks were silent, so no search ran.{% endif %}</p>
-{{ deck(source, settings, 'original') }}
+{{ deck(source, settings, 'original', run_id=run_id) }}
 <div class="legend"><span>Changes</span><b>+ {{ totals.added }} added</b><b>− {{ totals.hamming - totals.added }} removed</b><span>Generate Again uses a fresh seed.</span></div>
-{{ deck(output, settings, 'generated', source) }}
-<section class="panel report"><div class="row"><h2>Pattern analysis</h2><a href="{{ url_for('logs') }}">{{ icon('logs') }}View Execution Logs</a></div>
+{{ deck(output, settings, 'generated', source, run_id=run_id) }}
+<section class="panel report"><div class="row"><h2>Pattern analysis</h2><a href="{{ url_for('logs', run_id=run_id) }}">{{ icon('logs') }}View Execution Logs</a></div>
 <div class="tablewrap"><table>
 <thead><tr><th>Instrument</th><th>Hits in → out</th><th>Hamming</th><th>Directed-Swap</th><th>Fitness</th><th>Generations</th><th>Why it stopped</th></tr></thead>
 <tbody>{% for t in tracks %}

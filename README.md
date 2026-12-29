@@ -99,5 +99,5 @@ For hosting, install only `requirements.txt`, provision the source before startu
 ### Limits
 
 - Tempo is 40–240 BPM, population is 2–50 and generations are 1–40. For 64-step Directed-Swap, population × generations cannot exceed 600. The optional seed ranges from 0 to 2147483647.
-- The signed cookie holds a form token and a lookup key. SQLite creates `instance/runs.sqlite3` on first generation. Tabs in the same session share the latest result. It expires after an hour and expired records are removed on subsequent writes.
+- The signed cookie holds a form token and a lookup key. SQLite creates `instance/runs.sqlite3` on first generation. Each result URL identifies one run in the same browser session. Results expire after one hour. Each write removes expired runs and keeps at most the newest 20 per session and 1,000 overall.
 - MIDI exports use separate drum tracks at 480 ticks per quarter note. An end marker preserves trailing rests. Some players omit silent tracks or use different drum sounds.

@@ -1,7 +1,8 @@
-"""Playwright audio checks included in normal pytest discovery."""
+"""Playwright checks for playback and result navigation."""
 from pathlib import Path
 from threading import Thread
 
+import pretty_midi
 import pytest
 from playwright.sync_api import sync_playwright
 from werkzeug.serving import make_server
@@ -22,7 +23,8 @@ def page(tmp_path, monkeypatch):
                 channel='chromium' if bundled else 'chrome',
                 ignore_default_args=['--mute-audio', '--autoplay-policy=no-user-gesture-required'],
             )
-            tab = browser.new_page()
+            context = browser.new_context()
+            tab = context.new_page()
             tab.set_default_timeout(5000)
             # Fan each output into a real analyser alongside its normal destination.
             # Browser activation, resume and audio scheduling remain unmodified.
@@ -51,6 +53,7 @@ def page(tmp_path, monkeypatch):
             """)
             tab.goto(f'http://127.0.0.1:{server.server_port}/')
             yield tab
+            context.close()
             browser.close()
     finally:
         server.shutdown()
@@ -104,9 +107,48 @@ def test_transport_and_result_audio(page):
     stopped(page)
     page.fill('[name=seed]', '42')
     page.click('.generate')
-    page.wait_for_url('**/results')
+    page.wait_for_url('**/results/*')
     play(page, '.original')
     play(page, '.generated')
     assert page.evaluate("contexts.filter(c => c.state === 'running').length") == 1
     page.click('.generated .stop-btn')
     stopped(page)
+
+
+def test_two_result_tabs(page):
+    def rows(tab, deck):
+        return tab.locator(deck + ' [name=row]').evaluate_all('xs => xs.map(x => x.value)')
+
+    second = page.context.new_page()
+    second.goto(page.url)
+    original = rows(page, '.editor')
+    second.locator('.length label').get_by_text('8', exact=True).click()
+    cases = [(page, '123456', 2), (second, '654321', 1)]
+    for tab, seed, _ in cases:
+        tab.fill('#bpm', '120')
+        tab.fill('[name=seed]', seed)
+        tab.click('.generate')
+        tab.wait_for_url('**/results/*')
+    first_url = page.url
+    assert first_url != second.url
+    for tab, seed, duration in cases:
+        url = tab.url
+        for kind in ('original', 'generated'):
+            with tab.expect_download() as download:
+                tab.click(f'.{kind} a')
+            midi = pretty_midi.PrettyMIDI(str(download.value.path()))
+            assert midi.get_end_time() == pytest.approx(duration)
+        tab.get_by_text('View Execution Logs').click()
+        assert seed in tab.locator('.params').inner_text()
+        assert tab.get_by_text('View generation history').count() == 4
+        tab.get_by_text('Back to results').click()
+        assert tab.url == url
+    page.get_by_text('Edit Original').click()
+    assert rows(page, '.editor') == original
+    assert page.locator('[name=seed]').input_value() == '123456'
+    page.goto(first_url)
+    page.get_by_role('button', name='Generate Again').click()
+    page.wait_for_url('**/results/*')
+    assert page.url not in (first_url, second.url)
+    assert rows(page, '.original') == original
+    assert page.context.request.get(first_url).ok

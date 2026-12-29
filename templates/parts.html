@@ -1,6 +1,6 @@
 {% macro icon(id) -%}<svg class="icon {{ id if id in ['play','stop','wave'] else '' }}" aria-hidden="true"><use href="#icon-{{ id }}"/></svg>{%- endmacro %}
 
-{% macro deck(rows, settings, kind='editor', original=none) %}
+{% macro deck(rows, settings, kind='editor', original=none, run_id=none) %}
 <section class="panel deck {{ kind }}" data-kind="{{ kind }}" data-bpm="{{ settings.bpm }}" aria-label="{{ kind }} sequencer">
 <div class="toolbar">
 {% if kind != 'editor' %}<h2>{{ kind|title }}</h2>{% endif %}
@@ -19,7 +19,7 @@
 {% for n in lengths %}<label><input type="radio" name="length" value="{{ n }}" {% if settings.length==n %}checked{% endif %}><span>{{ n }}</span></label>{% endfor %}
 </div></div>
 {% else %}
-<a class="button" href="{{ url_for('midi', kind=kind) }}">{{ icon('download') }}MIDI</a>
+<a class="button" href="{{ url_for('midi', run_id=run_id, kind=kind) }}">{{ icon('download') }}MIDI</a>
 {% endif %}
 </div>
 <div class="scroll"><div class="grid" style="--steps:{{ settings.length }}">
