@@ -87,20 +87,28 @@ for (const grid of grids) {
 }
 
 function thresholdHint(swap, length, threshold) {
-  if (!(threshold >= 0 && threshold <= 1)) return 'Enter a fitness from 0 to 1.';
+  if (!(threshold >= 0 && threshold <= 1)) return {text: 'Enter a fitness from 0 to 1.'};
   // Compare the actual score at each integer boundary, avoiding inverse rounding.
   const limit = swap ? length * (length - 1) : length;
   const score = d => swap ? 1 / (1 + d) : 1 - d / length;
-  let distance = 0;
+  const boundary = score(1);
+  if (threshold > boundary) {
+    const change = swap ? 'a one-step move' : 'one mismatch per track';
+    return {
+      warning: true,
+      text: 'Only an exact match can reach this target. ' +
+        `Set target fitness to ${boundary} or lower to allow ${change}.`
+    };
+  }
+  let distance = 1;
   while (distance < limit && score(distance + 1) >= threshold) distance++;
   const prefix = length + ' steps per track: ';
-  if (distance === limit) return prefix + 'any initial score reaches this target.';
+  if (distance === limit) return {text: prefix + 'any initial score reaches this target.'};
   if (swap) {
-    if (!distance) return prefix + 'above 0.5, only an exact match (distance 0) reaches the target.';
-    return prefix + 'Directed-Swap distance must be at most ' + distance + ' to reach the target.';
+    return {text: prefix + 'Directed-Swap distance must be at most ' + distance + ' to reach the target.'};
   }
-  return prefix + 'Hamming allows up to ' + distance + ' mismatched ' +
-    (distance === 1 ? 'step.' : 'steps.');
+  return {text: prefix + 'Hamming allows up to ' + distance + ' mismatched ' +
+    (distance === 1 ? 'step.' : 'steps.')};
 }
 
 if (form) {
@@ -115,17 +123,12 @@ if (form) {
     render(deck);
     deck.querySelector('.scroll').scrollLeft = 0;
   }
-  const thresholds = {hamming: '0.9', directed_swap: '0.5'};
-  let previousMeasure = fields.measure.value;
+  const hint = document.querySelector('#hint');
   function settings() {
-    if (previousMeasure !== fields.measure.value) {
-      thresholds[previousMeasure] = fields.threshold.value;
-      previousMeasure = fields.measure.value;
-      fields.threshold.value = thresholds[previousMeasure];
-    }
     const swap = fields.measure.value === 'directed_swap';
-    document.querySelector('#hint').textContent = thresholdHint(
-      swap, Number(lengthOptions.value), fields.threshold.valueAsNumber);
+    const {text, warning = false} = thresholdHint(swap, Number(lengthOptions.value), fields.threshold.valueAsNumber);
+    hint.classList.toggle('exact-warning', warning);
+    if (hint.textContent !== text) hint.textContent = text;
     const over = swap && lengthOptions.value === '64' &&
       Number(fields.population.value) * Number(fields.generations.value) > 600;
     notice.textContent = over ? 'For 64-step Directed-Swap, keep population × generations at 600 or less.' : '';

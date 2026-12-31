@@ -92,6 +92,7 @@ input::-webkit-inner-spin-button{appearance:none}
 input::placeholder{color:#8993a1}
 .submitbar{padding-top:18px;border-top:1px solid var(--border);gap:18px}
 .submitbar p,.info p,.report p,.paper{font-size:14px}
+.submitbar .exact-warning{color:#ffc45c;font-weight:600}
 .generate{height:46px;padding:0 24px;font-size:15px}
 .generate .icon{width:20px;height:20px}
 #notice{color:#ffab9b}

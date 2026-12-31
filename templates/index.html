@@ -21,10 +21,10 @@
 ('mutation','Mutation rate',0,1,'any','Chance of replacing a step per child'),
 ('threshold','Target fitness',0,1,'any','Stop when a track reaches this score'),
 ('seed','Random seed',0,2147483647,1,'Reuse a seed to repeat a run with the same input')] %}
-<label title="{{ hint }}">{{ label }}<input type="number" name="{{ key }}" min="{{ low }}" max="{{ high }}" step="{{ step }}" value="{{ settings[key] if settings[key] is not none else '' }}" {% if key=='seed' %}placeholder="Optional"{% else %}required{% endif %}></label>
+<label title="{{ hint }}">{{ label }}<input type="number" name="{{ key }}" min="{{ low }}" max="{{ high }}" step="{{ step }}" value="{{ settings[key] if settings[key] is not none else '' }}" {% if key=='threshold' %}aria-describedby="hint" {% endif %}{% if key=='seed' %}placeholder="Optional"{% else %}required{% endif %}></label>
 {% endfor %}
 </div>
-<div class="submitbar"><div><p id="hint" aria-live="polite"></p><p>The search can stop below the target or return an exact match.</p></div>
+<div class="submitbar"><div><p id="hint" aria-live="polite" aria-atomic="true"></p><p>The search can stop below the target or return an exact match.</p></div>
 <button type="submit" class="primary generate">{{ icon('magic') }}Generate Variation</button></div>
 </section>
 <p id="notice" role="alert"></p>

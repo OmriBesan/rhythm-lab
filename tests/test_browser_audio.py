@@ -152,3 +152,64 @@ def test_two_result_tabs(page):
     assert page.url not in (first_url, second.url)
     assert rows(page, '.original') == original
     assert page.context.request.get(first_url).ok
+
+
+def test_hamming_exact_match_boundaries(page):
+    target = page.locator('[name=threshold]')
+    hint = page.locator('#hint')
+    assert target.get_attribute('aria-describedby') == 'hint'
+    assert hint.get_attribute('aria-live') == 'polite'
+    for length, boundary in [(8, '0.875'), (16, '0.9375'), (32, '0.96875'), (64, '0.984375')]:
+        page.locator('.length label').get_by_text(str(length), exact=True).click()
+        target.fill(boundary + '1')
+        assert hint.inner_text() == (
+            'Only an exact match can reach this target. '
+            f'Set target fitness to {boundary} or lower to allow one mismatch per track.')
+        assert hint.evaluate('el => getComputedStyle(el).color') == 'rgb(255, 196, 92)'
+        assert page.locator('.generate').is_enabled()
+        target.fill(boundary)
+        assert 'Hamming allows up to 1 mismatched step.' in hint.inner_text()
+        assert not page.locator('#hint.exact-warning').count()
+
+
+def test_directed_swap_exact_match_warning(page):
+    target = page.locator('[name=threshold]')
+    hint = page.locator('#hint')
+    target.fill('0.50001')
+    page.click('[name=measure][value=directed_swap] + span')
+    assert target.input_value() == '0.50001'
+    assert hint.inner_text() == (
+        'Only an exact match can reach this target. '
+        'Set target fitness to 0.5 or lower to allow a one-step move.')
+    assert page.locator('.generate').is_enabled()
+    target.fill('0.5')
+    assert 'Directed-Swap distance must be at most 1' in hint.inner_text()
+    assert not page.locator('#hint.exact-warning').count()
+    target.fill('1')
+    assert page.locator('#hint.exact-warning').is_visible()
+    target.fill('')
+    assert hint.inner_text() == 'Enter a fitness from 0 to 1.'
+    assert not page.locator('#hint.exact-warning').count()
+    target.fill('0.8')
+    page.click('[name=measure][value=hamming] + span')
+    assert target.input_value() == '0.8'
+    assert 'Hamming allows' in hint.inner_text()
+    assert not page.locator('#hint.exact-warning').count()
+
+
+def test_mobile_warning_on_length_change(page):
+    page.set_viewport_size({'width': 360, 'height': 800})
+    target = page.locator('[name=threshold]')
+    target.fill('0.9')
+    warning = page.locator('#hint.exact-warning')
+    page.locator('.length label').get_by_text('8', exact=True).click()
+    assert target.input_value() == '0.9'
+    assert warning.is_visible() and '0.875 or lower' in warning.inner_text()
+    assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+    box = warning.bounding_box()
+    assert 0 <= box['x'] and box['x'] + box['width'] <= 360
+    assert box['y'] + box['height'] <= page.locator('.generate').bounding_box()['y']
+    page.locator('.length label').get_by_text('16', exact=True).click()
+    assert not warning.count()
+    assert target.input_value() == '0.9'
+    assert 'Hamming allows up to 1 mismatched step.' in page.locator('#hint').inner_text()
